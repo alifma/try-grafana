@@ -1,0 +1,87 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: go-simpleapi-logs
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: go-simple-api
+          service: simpleapi
+          environment: production
+          __path__: /app/logs/app.log
+    
+    # Pipeline untuk parsing JSON logs dari zerolog
+    pipeline_stages:
+      # Parse JSON dari log line
+      - json:
+          expressions:
+            level: level
+            timestamp: time
+            message: message
+            caller: caller
+            service: service
+            version: version
+            environment: environment
+            host: host
+            # HTTP request fields
+            client_ip: client_ip
+            method: method
+            path: path
+            status_code: status_code
+            latency: latency
+            user_agent: user_agent
+            body_size: body_size
+            request_id: request_id
+            error: error
+            panic: panic
+      
+      # Ekstrak timestamp
+      - timestamp:
+          source: timestamp
+          format: RFC3339Nano
+      
+      # Add labels berdasarkan log content
+      - labels:
+          level:
+          service:
+          environment:
+          method:
+          
+      # Conditional labeling berdasarkan status code
+      - match:
+          selector: '{job="go-simple-api"} |= "status_code"'
+          stages:
+            - regex:
+                expression: '"status_code":(?P<status>\d+)'
+            - template:
+                source: status_category
+                template: |
+                  {{- if ge (int .status) 500 -}}
+                    server_error
+                  {{- else if ge (int .status) 400 -}}
+                    client_error  
+                  {{- else if ge (int .status) 300 -}}
+                    redirect
+                  {{- else if ge (int .status) 200 -}}
+                    success
+                  {{- else -}}
+                    info
+                  {{- end -}}
+            - labels:
+                status_category:
+                
+      # tambahin request_id buat label tracing
+      - match:
+          selector: '{job="go-simple-api"} |= "request_id"'
+          stages:
+            - labels:
+                request_id:
