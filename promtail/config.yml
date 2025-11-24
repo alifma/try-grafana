@@ -7,6 +7,12 @@ positions:
 
 clients:
   - url: http://loki:3100/loki/api/v1/push
+    backoff_config:
+      min_period: 500ms
+      max_period: 5m
+      max_retries: 10
+    batchwait: 1s
+    batchsize: 1048576
 
 scrape_configs:
   - job_name: go-simpleapi-logs

@@ -28,7 +28,15 @@ services:
     volumes:
       - ./loki-config:/etc/loki
       - loki-data:/loki
+      - ./loki-backup:/loki-backup
     restart: unless-stopped
+    environment:
+      - LOKI_DATA_DIR=/loki
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   grafana:
     image: grafana/grafana:10.1.0
